@@ -35,7 +35,7 @@ venv/
 
 # Generated retrieval data
 #backend/data/indexes/
-backend/data/processed/chunks/
+#backend/data/processed/chunks/
 
 # Generated evaluation/output files
 backend/data/processed/retrieval_results.json
