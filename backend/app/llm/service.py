@@ -141,6 +141,50 @@ class OpenAIProvider(LLMProvider):
         return ProviderResult(content=content, model=str(data.get("model", model)), usage=usage)
 
 
+class GroqProvider(LLMProvider):
+    """Groq cloud backend (free tier, OpenAI-compatible API)."""
+
+    name = "groq"
+
+    def __init__(
+        self,
+        api_key: str = "",
+        model: str = "llama-3.1-70b-versatile",
+        timeout_s: float = 120.0,
+    ) -> None:
+        self.api_key = api_key
+        self.model = model
+        self.timeout_s = float(timeout_s)
+        self._client = None
+
+    def _get_client(self):
+        if self._client is None:
+            try:
+                from groq import Groq
+            except ImportError:
+                raise ImportError("Please install groq: pip install groq")
+            self._client = Groq(api_key=self.api_key)
+        return self._client
+
+    def chat(self, model, messages, temperature, max_tokens) -> ProviderResult:
+        client = self._get_client()
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=float(temperature),
+            max_tokens=int(max_tokens),
+        )
+        content = response.choices[0].message.content if response.choices else ""
+        usage = None
+        if response.usage:
+            usage = Usage(
+                prompt_tokens=getattr(response.usage, "prompt_tokens", None),
+                completion_tokens=getattr(response.usage, "completion_tokens", None),
+                total_tokens=getattr(response.usage, "total_tokens", None),
+            )
+        return ProviderResult(content=content, model=str(response.model or model), usage=usage)
+
+
 def make_provider(
     name: Optional[str] = None,
     base_url: Optional[str] = None,
@@ -158,6 +202,12 @@ def make_provider(
         return OpenAIProvider(
             base_url=base_url or LLM_BASE_URL or "https://api.openai.com/v1",
             api_key=api_key if api_key is not None else os.environ.get("LLM_API_KEY", ""),
+            timeout_s=timeout_s if timeout_s is not None else LLM_TIMEOUT_S,
+        )
+    if provider_name == "groq":
+        return GroqProvider(
+            api_key=api_key if api_key is not None else os.environ.get("GROQ_API_KEY", ""),
+            model=os.environ.get("LLM_MODEL", "llama-3.1-70b-versatile"),
             timeout_s=timeout_s if timeout_s is not None else LLM_TIMEOUT_S,
         )
     raise ValueError(f"Unsupported LLM provider: {provider_name!r}")
